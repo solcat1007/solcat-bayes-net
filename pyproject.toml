@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "solcat-bayes-net"
+version = "1.0.0"
+description = "Zero-dependency Bayesian Belief Network, Variable Elimination, Bayes-Ball D-separation, and Pearl do-calculus causal inference engine"
+readme = "README.md"
+requires-python = ">=3.10"
+license = {text = "MIT"}
+authors = [{name = "SOLCAT", email = "solcat1007@users.noreply.github.com"}]
+py-modules = ["bayes_engine"]
+
+[project.scripts]
+solcat-bayes = "bayes_engine:main"

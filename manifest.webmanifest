@@ -1,0 +1,9 @@
+{
+  "name": "SOLCAT Bayes Net 因果推理实验室",
+  "short_name": "BayesNet",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#f6f7f8",
+  "theme_color": "#0f766e",
+  "icons": []
+}

@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.10", "3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Run unit tests & causal invariance verification
+        run: |
+          python -m unittest discover -s tests -p "test_*.py" -v
+          python bayes_engine.py --net simpson_paradox --query Recovery --do Treatment=Drug --json
+          python bayes_engine.py --easter
+      - name: Validate Web workbench syntax
+        if: matrix.python-version == '3.12'
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Check inline JavaScript & PWA files
+        if: matrix.python-version == '3.12'
+        run: |
+          python -c "import re, pathlib, subprocess, tempfile
+          html = pathlib.Path('index.html').read_text(encoding='utf-8')
+          assert '<html lang=\"zh-Hans\">' in html
+          scripts = re.findall(r'<script(?![^>]*src=)[^>]*>(.*?)</script>', html, re.S)
+          assert scripts, 'missing script'
+          for s in scripts:
+              with tempfile.NamedTemporaryFile('w', suffix='.js', delete=False, encoding='utf-8') as tf:
+                  tf.write(s); name = tf.name
+              subprocess.run(['node', '--check', name], check=True)
+          print('Web workbench JS syntax verified')"

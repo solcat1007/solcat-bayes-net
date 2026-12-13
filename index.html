@@ -1,0 +1,1116 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SOLCAT Bayes Net · 贝叶斯信念网与 Pearl do() 因果推理实验室</title>
+  <meta name="description" content="零依赖贝叶斯信念网络可视化工作台：支持变量消元精确后验推断、Pearl do(X=x) 因果图手术与 Bayes-Ball 条件独立性判定。" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #f6f7f8;
+      --surface: #ffffff;
+      --surface-subtle: #eff2f4;
+      --border: rgba(15, 23, 30, 0.10);
+      --border-strong: rgba(15, 23, 30, 0.20);
+      --text: #111920;
+      --text-sec: #475663;
+      --text-muted: #72818f;
+      --accent: #0f766e;
+      --accent-soft: rgba(15, 118, 110, 0.10);
+      --do-ink: #b45309;
+      --do-soft: rgba(180, 83, 9, 0.12);
+      --ok-ink: #15803d;
+      --radius-lg: 14px;
+      --radius-md: 10px;
+      --radius-sm: 6px;
+      --font-sans: "Noto Sans SC", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+
+    [data-theme="dark"] {
+      --bg: #111518;
+      --surface: #171c20;
+      --surface-subtle: #1f262c;
+      --border: rgba(235, 242, 248, 0.09);
+      --border-strong: rgba(235, 242, 248, 0.18);
+      --text: #e7edf2;
+      --text-sec: #9fb0be;
+      --text-muted: #6c7d8c;
+      --accent: #2dd4bf;
+      --accent-soft: rgba(45, 212, 191, 0.13);
+      --do-ink: #f59e0b;
+      --do-soft: rgba(245, 158, 11, 0.15);
+      --ok-ink: #4ade80;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: var(--font-sans);
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+      font-variant-numeric: tabular-nums;
+      min-height: 100vh;
+    }
+
+    .topbar {
+      height: 56px;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface);
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+    .topbar-inner {
+      max-width: 1480px;
+      height: 100%;
+      margin: 0 auto;
+      padding: 0 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 600;
+      font-size: 15px;
+      color: var(--text);
+      text-decoration: none;
+    }
+    .brand-mark {
+      width: 24px;
+      height: 24px;
+      border-radius: 6px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border: 1px solid var(--border-strong);
+    }
+    .brand-sub {
+      font-weight: 400;
+      font-size: 13px;
+      color: var(--text-muted);
+      padding-left: 10px;
+      border-left: 1px solid var(--border);
+    }
+    .actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .ico {
+      width: 16px;
+      height: 16px;
+      stroke: currentColor;
+      stroke-width: 1.5;
+      fill: none;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      flex-shrink: 0;
+    }
+    .btn {
+      height: 32px;
+      padding: 0 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--text-sec);
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 500;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      cursor: pointer;
+      text-decoration: none;
+      transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+    }
+    .btn:hover { background: var(--surface-subtle); color: var(--text); }
+    .btn-primary {
+      background: var(--accent);
+      color: #ffffff;
+      border-color: transparent;
+    }
+    [data-theme="dark"] .btn-primary {
+      background: #e7edf2;
+      color: #111518;
+    }
+    .kbd {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      padding: 1px 5px;
+      border-radius: 4px;
+      border: 1px solid var(--border);
+      background: var(--surface-subtle);
+      color: var(--text-muted);
+    }
+
+    .shell {
+      max-width: 1480px;
+      margin: 0 auto;
+      padding: 24px;
+      display: grid;
+      grid-template-columns: 300px 1fr 360px;
+      gap: 20px;
+      align-items: start;
+    }
+    @media (max-width: 1180px) {
+      .shell { grid-template-columns: 1fr; }
+    }
+
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 20px;
+    }
+    .panel + .panel { margin-top: 16px; }
+    .panel-title {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+    }
+    .panel-desc {
+      font-size: 13px;
+      color: var(--text-sec);
+      margin-bottom: 16px;
+    }
+
+    .net-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .net-item {
+      text-align: left;
+      padding: 12px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border);
+      background: var(--surface);
+      cursor: pointer;
+      font-family: inherit;
+      color: var(--text);
+      transition: background-color 140ms ease, border-color 140ms ease;
+    }
+    .net-item:hover { background: var(--surface-subtle); }
+    .net-item.is-active {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+    }
+    .net-item-name {
+      font-size: 13px;
+      font-weight: 600;
+      margin-bottom: 4px;
+    }
+    .net-item-meta {
+      font-size: 12px;
+      color: var(--text-sec);
+    }
+
+    .legend-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 16px;
+      font-size: 12px;
+      color: var(--text-sec);
+      padding: 12px 16px;
+      background: var(--surface-subtle);
+      border-radius: var(--radius-md);
+      margin-bottom: 16px;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .legend-group { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      display: inline-block;
+      margin-right: 6px;
+    }
+
+    .dag-stage {
+      width: 100%;
+      overflow-x: auto;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      background: var(--bg);
+      padding: 8px;
+    }
+    svg.dag-svg {
+      width: 100%;
+      min-width: 680px;
+      height: 400px;
+      display: block;
+    }
+
+    .nodes-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+      gap: 12px;
+      margin-top: 16px;
+    }
+    .node-card {
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 14px;
+      background: var(--surface);
+    }
+    .node-card.is-obs { border-color: var(--accent); }
+    .node-card.is-do { border-color: var(--do-ink); }
+    .node-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      margin-bottom: 10px;
+      gap: 8px;
+    }
+    .node-title { font-size: 13px; font-weight: 600; }
+    .node-id { font-family: var(--font-mono); font-size: 11px; color: var(--text-muted); }
+    .badge-mode {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      padding: 1px 6px;
+      border-radius: 4px;
+    }
+    .badge-obs { background: var(--accent-soft); color: var(--accent); }
+    .badge-do { background: var(--do-soft); color: var(--do-ink); }
+
+    .state-row {
+      margin-top: 8px;
+    }
+    .state-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      margin-bottom: 4px;
+    }
+    .state-val { font-family: var(--font-mono); font-weight: 500; }
+    .bar-track {
+      height: 6px;
+      background: var(--surface-subtle);
+      border-radius: 4px;
+      overflow: hidden;
+      margin-bottom: 6px;
+    }
+    .bar-fill {
+      height: 100%;
+      background: var(--accent);
+      transition: width 180ms ease;
+    }
+    .node-card.is-do .bar-fill { background: var(--do-ink); }
+    .state-btns {
+      display: flex;
+      gap: 6px;
+    }
+    .mini-btn {
+      height: 24px;
+      padding: 0 8px;
+      font-size: 11px;
+      font-family: var(--font-sans);
+      border-radius: 5px;
+      border: 1px solid var(--border);
+      background: var(--surface-subtle);
+      color: var(--text-sec);
+      cursor: pointer;
+    }
+    .mini-btn:hover { color: var(--text); border-color: var(--border-strong); }
+    .mini-btn.active-obs { background: var(--accent); color: #fff; border-color: transparent; }
+    [data-theme="dark"] .mini-btn.active-obs { color: #111518; }
+    .mini-btn.active-do { background: var(--do-ink); color: #fff; border-color: transparent; }
+
+    .field-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .field-label {
+      display: block;
+      font-size: 12px;
+      color: var(--text-sec);
+      margin-bottom: 4px;
+    }
+    select.ctrl {
+      width: 100%;
+      height: 32px;
+      padding: 0 8px;
+      border-radius: 8px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 12px;
+    }
+    .ace-box {
+      padding: 12px;
+      border-radius: var(--radius-md);
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      font-size: 12px;
+    }
+    .ace-line {
+      display: flex;
+      justify-content: space-between;
+      padding: 4px 0;
+    }
+    .mono { font-family: var(--font-mono); }
+    .trace-list {
+      list-style: none;
+      max-height: 220px;
+      overflow-y: auto;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-sec);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .trace-item {
+      padding: 6px 8px;
+      border-radius: 6px;
+      background: var(--surface-subtle);
+      border-left: 2px solid var(--accent);
+    }
+
+    .egg-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.55);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 60;
+    }
+    .egg-backdrop[hidden] { display: none; }
+    .egg-dialog {
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-lg);
+      padding: 24px;
+      max-width: 520px;
+      width: 92%;
+    }
+    .egg-pre {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--accent);
+      overflow-x: auto;
+      margin-bottom: 12px;
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="#">
+        <span class="brand-mark">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="12" cy="18" r="2.5"/>
+            <path d="M8 7.5l3 8M16 7.5l-3 8"/>
+          </svg>
+        </span>
+        <span>SOLCAT Bayes Net</span>
+        <span class="brand-sub">贝叶斯信念网与 Pearl do() 因果推理实验室</span>
+      </a>
+      <div class="actions">
+        <button type="button" class="btn" id="btn-reset">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+          <span>清空证据与干预</span>
+        </button>
+        <button type="button" class="btn" id="btn-theme" title="切换明暗主题 (快捷键 T)">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2"/></svg>
+          <span id="theme-text">深色</span>
+          <kbd class="kbd">T</kbd>
+        </button>
+        <a class="btn" href="https://github.com/solcat1007/solcat-bayes-net" target="_blank" rel="noopener">
+          <span>源码仓库</span>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main class="shell">
+    <!-- Left Column: Network Presets & Causal Presets -->
+    <aside>
+      <section class="panel">
+        <div class="panel-title">
+          <span>内置因果信念网络</span>
+          <span class="mono" style="font-size:12px;color:var(--text-muted)">3 组模型</span>
+        </div>
+        <p class="panel-desc">切换不同领域的有向无环概率图模型，对比被动观测条件化与主动图手术干预的后验差异。</p>
+        <div class="net-list" id="net-list"></div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-title">
+          <span>一键经典实验预设</span>
+        </div>
+        <div class="net-list" id="preset-list"></div>
+      </section>
+    </aside>
+
+    <!-- Center Column: Causal SVG Graph + Live Posterior Cards -->
+    <section class="panel">
+      <div class="panel-title">
+        <span id="stage-title">因果图拓扑与实时边际后验</span>
+        <span class="mono" id="stage-stats" style="font-size:12px;color:var(--text-muted)"></span>
+      </div>
+
+      <div class="legend-row">
+        <div class="legend-group">
+          <span><span class="dot" style="background:var(--accent)"></span>观测证据 E=e（双向传播，可倒推上游原因）</span>
+          <span><span class="dot" style="background:var(--do-ink)"></span>因果手术 do(X=x)（切断父边，仅向下游传递因果效应）</span>
+        </div>
+      </div>
+
+      <div class="dag-stage">
+        <svg class="dag-svg" id="dag-svg" viewBox="0 0 760 380" aria-label="贝叶斯网络有向无环图"></svg>
+      </div>
+
+      <div class="nodes-grid" id="nodes-grid"></div>
+    </section>
+
+    <!-- Right Column: Observational vs Causal ACE + Bayes-Ball + VE Trace -->
+    <aside>
+      <section class="panel">
+        <div class="panel-title">
+          <span>观测相关性 vs 因果干预对比</span>
+          <span class="mono" style="font-size:11px;color:var(--text-muted)">P(Y|X) vs P(Y|do(X))</span>
+        </div>
+        <div class="field-row">
+          <div>
+            <label class="field-label" for="cmp-treat">处理变量 X</label>
+            <select class="ctrl" id="cmp-treat"></select>
+          </div>
+          <div>
+            <label class="field-label" for="cmp-outcome">结果变量 Y</label>
+            <select class="ctrl" id="cmp-outcome"></select>
+          </div>
+        </div>
+        <div class="ace-box" id="ace-box"></div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-title">
+          <span>Bayes-Ball D-分离探针</span>
+          <span class="mono" style="font-size:11px;color:var(--text-muted)">X ⊥ Y | E</span>
+        </div>
+        <p class="panel-desc">基于当前已勾选的观测变量集 E，实时检验任意两节点间的条件独立性与对撞激活路径。</p>
+        <div class="field-row">
+          <div>
+            <label class="field-label" for="dsep-x">起点变量 X</label>
+            <select class="ctrl" id="dsep-x"></select>
+          </div>
+          <div>
+            <label class="field-label" for="dsep-y">终点变量 Y</label>
+            <select class="ctrl" id="dsep-y"></select>
+          </div>
+        </div>
+        <div class="ace-box" id="dsep-box"></div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-title">
+          <span>变量消元 (VE) 求解轨迹</span>
+          <span class="mono" style="font-size:11px;color:var(--text-muted)">Min-Degree</span>
+        </div>
+        <ul class="trace-list" id="trace-list"></ul>
+      </section>
+    </aside>
+  </main>
+
+  <div class="egg-backdrop" id="egg-modal" hidden>
+    <div class="egg-dialog" role="dialog" aria-modal="true" aria-label="SOLCAT 隐藏署名">
+      <pre class="egg-pre">   ____   ___  _     ____    _  _____
+  / ___| / _ \| |   / ___|  / \|_   _|
+  \___ \| | | | |  | |     / _ \ | |
+   ___) | |_| | |__| |___ / ___ \| |
+  |____/ \___/|_____\____/_/   \_\_|   :: BAYES &amp; CAUSAL LAB ::</pre>
+      <p style="font-size:13px;color:var(--text-sec);margin-bottom:16px">
+        SOLCAT EASTER EGG PROTOCOL · 相关性不会告诉你真相，除非你在图上亲手切断混杂父边执行 do(X=x)。
+      </p>
+      <button type="button" class="btn" id="egg-close">关闭 <kbd class="kbd">Esc</kbd></button>
+    </div>
+  </div>
+
+  <script>
+    const NETWORKS = {
+      microservice_cascade: {
+        id: "microservice_cascade",
+        name: "分布式微服务雪崩与熔断因果网",
+        summary: "6 节点生产排障模型 · 区分告警观测倒推与混沌注入 do()",
+        defaultX: "AuthLatency",
+        defaultY: "TrafficSpike",
+        nodes: [
+          { id: "TrafficSpike", label: "突发流量洪峰", x: 210, y: 56, states: ["High", "Normal"], parents: [], cpt: { "": { High: 0.20, Normal: 0.80 } } },
+          { id: "MemoryLeak", label: "鉴权内存泄漏", x: 540, y: 56, states: ["Yes", "No"], parents: [], cpt: { "": { Yes: 0.12, No: 0.88 } } },
+          { id: "DBPoolExhausted", label: "连接池耗尽", x: 180, y: 185, states: ["Yes", "No"], parents: ["TrafficSpike"], cpt: { "High": { Yes: 0.68, No: 0.32 }, "Normal": { Yes: 0.06, No: 0.94 } } },
+          { id: "AuthLatency", label: "鉴权延迟飙升", x: 520, y: 185, states: ["High", "Low"], parents: ["TrafficSpike", "MemoryLeak"], cpt: {
+            "High,Yes": { High: 0.96, Low: 0.04 },
+            "High,No": { High: 0.72, Low: 0.28 },
+            "Normal,Yes": { High: 0.82, Low: 0.18 },
+            "Normal,No": { High: 0.05, Low: 0.95 }
+          } },
+          { id: "Gateway502", label: "网关 502 激增", x: 350, y: 295, states: ["Yes", "No"], parents: ["AuthLatency", "DBPoolExhausted"], cpt: {
+            "High,Yes": { Yes: 0.97, No: 0.03 },
+            "High,No": { Yes: 0.78, No: 0.22 },
+            "Low,Yes": { Yes: 0.84, No: 0.16 },
+            "Low,No": { Yes: 0.02, No: 0.98 }
+          } },
+          { id: "PagerAlert", label: "值班寻呼告警", x: 620, y: 315, states: ["Triggered", "Quiet"], parents: ["Gateway502"], cpt: {
+            "Yes": { Triggered: 0.94, Quiet: 0.06 },
+            "No": { Triggered: 0.03, Quiet: 0.97 }
+          } }
+        ],
+        presets: [
+          { title: "收到寻呼告警且连接池正常 -> 倒推内存泄漏", obs: { PagerAlert: "Triggered", DBPoolExhausted: "No" }, doMap: {} },
+          { title: "混沌工程主动注入 do(AuthLatency=High)", obs: {}, doMap: { AuthLatency: "High" } }
+        ]
+      },
+      simpson_paradox: {
+        id: "simpson_paradox",
+        name: "辛普森悖论因果混杂图解网",
+        summary: "3 节点混杂偏差模型 · 直观对比观测负相关与真实正向净因果效应",
+        defaultX: "Treatment",
+        defaultY: "Recovery",
+        nodes: [
+          { id: "Severity", label: "初始病情严重度", x: 380, y: 65, states: ["Mild", "Severe"], parents: [], cpt: { "": { Mild: 0.50, Severe: 0.50 } } },
+          { id: "Treatment", label: "治疗方案选择", x: 190, y: 245, states: ["Drug", "Control"], parents: ["Severity"], cpt: {
+            "Mild": { Drug: 0.15, Control: 0.85 },
+            "Severe": { Drug: 0.85, Control: 0.15 }
+          } },
+          { id: "Recovery", label: "患者康复结果", x: 560, y: 245, states: ["Yes", "No"], parents: ["Severity", "Treatment"], cpt: {
+            "Mild,Drug": { Yes: 0.93, No: 0.07 },
+            "Mild,Control": { Yes: 0.87, No: 0.13 },
+            "Severe,Drug": { Yes: 0.73, No: 0.27 },
+            "Severe,Control": { Yes: 0.69, No: 0.31 }
+          } }
+        ],
+        presets: [
+          { title: "仅观测给药 E(Treatment=Drug) -> 混杂拉低表观康复率", obs: { Treatment: "Drug" }, doMap: {} },
+          { title: "随机对照干预 do(Treatment=Drug) -> 消除混杂显露真实疗效", obs: {}, doMap: { Treatment: "Drug" } }
+        ]
+      },
+      respiratory_triage: {
+        id: "respiratory_triage",
+        name: "季节性呼吸道对撞解释消除网",
+        summary: "5 节点医疗科普模型 · 演示对撞节点 Explaining-Away 效应",
+        defaultX: "RapidAntigen",
+        defaultY: "AllergicRhinitis",
+        nodes: [
+          { id: "SeasonalFlu", label: "流感暴露感染", x: 220, y: 65, states: ["Present", "Absent"], parents: [], cpt: { "": { Present: 0.18, Absent: 0.82 } } },
+          { id: "AllergicRhinitis", label: "过敏性鼻炎发作", x: 540, y: 65, states: ["Present", "Absent"], parents: [], cpt: { "": { Present: 0.25, Absent: 0.75 } } },
+          { id: "Fever", label: "高热反应", x: 150, y: 245, states: ["Yes", "No"], parents: ["SeasonalFlu"], cpt: {
+            "Present": { Yes: 0.85, No: 0.15 },
+            "Absent": { Yes: 0.06, No: 0.94 }
+          } },
+          { id: "NasalCongestion", label: "鼻塞流涕 (对撞)", x: 390, y: 245, states: ["Yes", "No"], parents: ["SeasonalFlu", "AllergicRhinitis"], cpt: {
+            "Present,Present": { Yes: 0.96, No: 0.04 },
+            "Present,Absent": { Yes: 0.70, No: 0.30 },
+            "Absent,Present": { Yes: 0.88, No: 0.12 },
+            "Absent,Absent": { Yes: 0.08, No: 0.92 }
+          } },
+          { id: "RapidAntigen", label: "快速抗原检测", x: 265, y: 320, states: ["Positive", "Negative"], parents: ["SeasonalFlu"], cpt: {
+            "Present": { Positive: 0.88, Negative: 0.12 },
+            "Absent": { Positive: 0.02, Negative: 0.98 }
+          } }
+        ],
+        presets: [
+          { title: "观测鼻塞 + 抗原阳性 -> 解释消除降低过敏鼻炎后验", obs: { NasalCongestion: "Yes", RapidAntigen: "Positive" }, doMap: {} },
+          { title: "观测鼻塞 + 抗原阴性 -> 显著抬升过敏鼻炎后验", obs: { NasalCongestion: "Yes", RapidAntigen: "Negative" }, doMap: {} }
+        ]
+      }
+    };
+
+    // Exact Factor & Variable Elimination in Vanilla JS
+    function cartesian(arrays) {
+      return arrays.reduce((acc, curr) => {
+        const res = [];
+        acc.forEach(a => curr.forEach(b => res.push(a.concat([b]))));
+        return res;
+      }, [[]]);
+    }
+
+    function makeFactor(net, node, doVal) {
+      const domains = {};
+      net.nodes.forEach(n => { domains[n.id] = n.states; });
+      if (doVal !== undefined) {
+        const table = {};
+        node.states.forEach(s => { table[s] = (s === doVal ? 1.0 : 0.0); });
+        return { vars: [node.id], domains, table };
+      }
+      const vars = node.parents.concat([node.id]);
+      const table = {};
+      if (node.parents.length === 0) {
+        node.states.forEach(s => { table[s] = node.cpt[""][s]; });
+      } else {
+        const pCombos = cartesian(node.parents.map(p => domains[p]));
+        pCombos.forEach(pc => {
+          const pKey = pc.join(",");
+          node.states.forEach(s => {
+            table[pc.concat([s]).join("|")] = node.cpt[pKey][s];
+          });
+        });
+      }
+      return { vars, domains, table };
+    }
+
+    function restrictFactor(fac, targetVar, val) {
+      const idx = fac.vars.indexOf(targetVar);
+      if (idx === -1) return fac;
+      const newVars = fac.vars.filter(v => v !== targetVar);
+      const newTable = {};
+      Object.entries(fac.table).forEach(([k, prob]) => {
+        const parts = fac.vars.length === 1 ? [k] : k.split("|");
+        if (parts[idx] === val) {
+          const rem = parts.slice(0, idx).concat(parts.slice(idx + 1));
+          newTable[rem.join("|")] = prob;
+        }
+      });
+      return { vars: newVars, domains: fac.domains, table: newTable };
+    }
+
+    function multiplyFactors(f1, f2) {
+      const union = f1.vars.slice();
+      f2.vars.forEach(v => { if (!union.includes(v)) union.push(v); });
+      const idx1 = f1.vars.map(v => union.indexOf(v));
+      const idx2 = f2.vars.map(v => union.indexOf(v));
+      const newTable = {};
+      if (union.length === 0) {
+        newTable[""] = (f1.table[""] ?? 1) * (f2.table[""] ?? 1);
+        return { vars: [], domains: f1.domains, table: newTable };
+      }
+      const combos = cartesian(union.map(v => f1.domains[v]));
+      combos.forEach(c => {
+        const k1 = idx1.length === 0 ? "" : idx1.map(i => c[i]).join("|");
+        const k2 = idx2.length === 0 ? "" : idx2.map(i => c[i]).join("|");
+        newTable[c.join("|")] = (f1.table[k1] ?? 0) * (f2.table[k2] ?? 0);
+      });
+      return { vars: union, domains: f1.domains, table: newTable };
+    }
+
+    function sumOutFactor(fac, targetVar) {
+      const idx = fac.vars.indexOf(targetVar);
+      if (idx === -1) return fac;
+      const newVars = fac.vars.filter(v => v !== targetVar);
+      const newTable = {};
+      Object.entries(fac.table).forEach(([k, prob]) => {
+        const parts = fac.vars.length === 1 ? [k] : k.split("|");
+        const rem = parts.slice(0, idx).concat(parts.slice(idx + 1)).join("|");
+        newTable[rem] = (newTable[rem] ?? 0) + prob;
+      });
+      return { vars: newVars, domains: fac.domains, table: newTable };
+    }
+
+    function variableElimination(net, queryVar, obsMap, doMap) {
+      const qNode = net.nodes.find(n => n.id === queryVar);
+      if (doMap[queryVar] !== undefined) {
+        const post = {};
+        qNode.states.forEach(s => { post[s] = s === doMap[queryVar] ? 1 : 0; });
+        return { posterior: post, trace: [`DO_CLAMP: ${queryVar} 被手术固定为 ${doMap[queryVar]}`] };
+      }
+      if (obsMap[queryVar] !== undefined) {
+        const post = {};
+        qNode.states.forEach(s => { post[s] = s === obsMap[queryVar] ? 1 : 0; });
+        return { posterior: post, trace: [`OBSERVED: ${queryVar} 已观测为 ${obsMap[queryVar]}`] };
+      }
+
+      const trace = [];
+      let factors = net.nodes.map(n => {
+        let f = makeFactor(net, n, doMap[n.id]);
+        if (doMap[n.id] !== undefined && n.parents.length > 0) {
+          trace.push(`SURGERY: 切断 ${n.id} 父边 [${n.parents.join(", ")}], do(${n.id}=${doMap[n.id]})`);
+        }
+        Object.entries(obsMap).forEach(([ev, val]) => {
+          if (f.vars.includes(ev)) f = restrictFactor(f, ev, val);
+        });
+        Object.entries(doMap).forEach(([dv, val]) => {
+          if (f.vars.includes(dv)) f = restrictFactor(f, dv, val);
+        });
+        return f;
+      });
+
+      const hidden = net.nodes
+        .map(n => n.id)
+        .filter(id => id !== queryVar && obsMap[id] === undefined && doMap[id] === undefined);
+
+      while (hidden.length > 0) {
+        hidden.sort((a, b) => {
+          const deg = v => {
+            const set = new Set();
+            factors.forEach(f => { if (f.vars.includes(v)) f.vars.forEach(x => set.add(x)); });
+            set.delete(v);
+            return set.size;
+          };
+          return deg(a) - deg(b);
+        });
+        const z = hidden.shift();
+        const inv = factors.filter(f => f.vars.includes(z));
+        const rem = factors.filter(f => !f.vars.includes(z));
+        if (inv.length === 0) continue;
+        let prod = inv[0];
+        for (let i = 1; i < inv.length; i++) prod = multiplyFactors(prod, inv[i]);
+        const marg = sumOutFactor(prod, z);
+        trace.push(`ELIMINATE ${z} -> 因子 (${marg.vars.join(", ") || "标量"})`);
+        factors = rem.concat([marg]);
+      }
+
+      let finalF = factors[0];
+      for (let i = 1; i < factors.length; i++) finalF = multiplyFactors(finalF, factors[i]);
+      let total = 0;
+      qNode.states.forEach(s => { total += (finalF.table[s] ?? 0); });
+      const posterior = {};
+      qNode.states.forEach(s => {
+        posterior[s] = total > 0 ? (finalF.table[s] ?? 0) / total : 0;
+      });
+      return { posterior, trace };
+    }
+
+    function checkDSep(net, x, y, givenIds) {
+      if (x === y) return { independent: false, trail: `${x} (同一节点)` };
+      const parentsMap = {}, childrenMap = {};
+      net.nodes.forEach(n => { parentsMap[n.id] = n.parents.slice(); childrenMap[n.id] = []; });
+      net.nodes.forEach(n => { n.parents.forEach(p => childrenMap[p].push(n.id)); });
+
+      const zSet = new Set(givenIds);
+      const zAnc = new Set();
+      const aq = Array.from(zSet);
+      while (aq.length) {
+        const u = aq.shift();
+        if (zAnc.has(u)) continue;
+        zAnc.add(u);
+        parentsMap[u].forEach(p => { if (!zAnc.has(p)) aq.push(p); });
+      }
+
+      const q = [];
+      const vis = new Set();
+      parentsMap[x].forEach(p => q.push([p, "up", `${x} <- ${p}`]));
+      childrenMap[x].forEach(c => q.push([c, "down", `${x} -> ${c}`]));
+
+      while (q.length) {
+        const [curr, dir, trail] = q.shift();
+        if (curr === y) return { independent: false, trail };
+        const key = `${curr}:${dir}`;
+        if (vis.has(key)) continue;
+        vis.add(key);
+        const inZ = zSet.has(curr);
+        if (dir === "up" && !inZ) {
+          parentsMap[curr].forEach(p => q.push([p, "up", `${trail} <- ${p}`]));
+          childrenMap[curr].forEach(c => q.push([c, "down", `${trail} -> ${c}`]));
+        } else if (dir === "down") {
+          if (!inZ) childrenMap[curr].forEach(c => q.push([c, "down", `${trail} -> ${c}`]));
+          if (zAnc.has(curr)) parentsMap[curr].forEach(p => q.push([p, "up", `${trail} <-[对撞] ${p}`]));
+        }
+      }
+      return { independent: true, trail: null };
+    }
+
+    // Application State
+    let currentNetId = "microservice_cascade";
+    let obsMap = {};
+    let doMap = {};
+
+    function selectNetwork(id) {
+      currentNetId = id;
+      obsMap = {};
+      doMap = {};
+      const net = NETWORKS[id];
+      populateSelectors(net);
+      renderAll();
+    }
+
+    function populateSelectors(net) {
+      const ids = ["cmp-treat", "cmp-outcome", "dsep-x", "dsep-y"];
+      ids.forEach(selId => {
+        const el = document.getElementById(selId);
+        el.innerHTML = net.nodes.map(n => `<option value="${n.id}">${n.label} (${n.id})</option>`).join("");
+      });
+      document.getElementById("cmp-treat").value = net.defaultX;
+      document.getElementById("cmp-outcome").value = net.defaultY;
+      document.getElementById("dsep-x").value = net.nodes[0].id;
+      document.getElementById("dsep-y").value = net.nodes[Math.min(1, net.nodes.length - 1)].id;
+    }
+
+    function renderAll() {
+      const net = NETWORKS[currentNetId];
+      // Render net list
+      document.getElementById("net-list").innerHTML = Object.values(NETWORKS).map(n => `
+        <button type="button" class="net-item ${n.id === currentNetId ? "is-active" : ""}" data-net="${n.id}">
+          <div class="net-item-name">${n.name}</div>
+          <div class="net-item-meta">${n.summary}</div>
+        </button>
+      `).join("");
+      document.querySelectorAll("[data-net]").forEach(btn => {
+        btn.onclick = () => selectNetwork(btn.dataset.net);
+      });
+
+      // Render presets
+      document.getElementById("preset-list").innerHTML = net.presets.map((p, idx) => `
+        <button type="button" class="net-item" data-preset="${idx}">
+          <div class="net-item-name">${p.title}</div>
+        </button>
+      `).join("");
+      document.querySelectorAll("[data-preset]").forEach(btn => {
+        btn.onclick = () => {
+          const p = net.presets[Number(btn.dataset.preset)];
+          obsMap = Object.assign({}, p.obs);
+          doMap = Object.assign({}, p.doMap);
+          renderAll();
+        };
+      });
+
+      document.getElementById("stage-title").textContent = net.name;
+      document.getElementById("stage-stats").textContent =
+        `观测 ${Object.keys(obsMap).length} 项 · 手术干预 ${Object.keys(doMap).length} 项`;
+
+      // Compute posteriors for all nodes
+      const posteriors = {};
+      let sampleTrace = [];
+      net.nodes.forEach((n, idx) => {
+        const res = variableElimination(net, n.id, obsMap, doMap);
+        posteriors[n.id] = res.posterior;
+        if (idx === net.nodes.length - 1 || n.id === net.defaultY) sampleTrace = res.trace;
+      });
+
+      renderSVG(net, posteriors);
+      renderNodeCards(net, posteriors);
+      renderACE(net);
+      renderDSep(net);
+
+      document.getElementById("trace-list").innerHTML = (sampleTrace.length ? sampleTrace : ["所有边际分布已由先验直接就绪"])
+        .map(t => `<li class="trace-item">${t}</li>`).join("");
+    }
+
+    function renderSVG(net, posteriors) {
+      const svg = document.getElementById("dag-svg");
+      const nodeMap = {};
+      net.nodes.forEach(n => { nodeMap[n.id] = n; });
+
+      let defs = `<defs>
+        <marker id="arrow-normal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="var(--text-muted)" />
+        </marker>
+      </defs>`;
+
+      let edgesHtml = "";
+      net.nodes.forEach(child => {
+        const isCut = doMap[child.id] !== undefined;
+        child.parents.forEach(pid => {
+          const par = nodeMap[pid];
+          const x1 = par.x, y1 = par.y + 28;
+          const x2 = child.x, y2 = child.y - 28;
+          const midY = (y1 + y2) / 2;
+          const d = `M ${x1} ${y1} C ${x1} ${midY}, ${x2} ${midY}, ${x2} ${y2}`;
+          if (isCut) {
+            edgesHtml += `<path d="${d}" fill="none" stroke="var(--do-ink)" stroke-width="1.6" stroke-dasharray="5 5" opacity="0.75" />`;
+            const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
+            edgesHtml += `<text x="${mx}" y="${my}" text-anchor="middle" fill="var(--do-ink)" font-size="11" font-family="var(--font-mono)">[do 切断]</text>`;
+          } else {
+            edgesHtml += `<path d="${d}" fill="none" stroke="var(--text-muted)" stroke-width="1.5" marker-end="url(#arrow-normal)" opacity="0.7" />`;
+          }
+        });
+      });
+
+      let nodesHtml = "";
+      net.nodes.forEach(n => {
+        const s0 = n.states[0];
+        const p0 = ((posteriors[n.id][s0] ?? 0) * 100).toFixed(1);
+        const isDo = doMap[n.id] !== undefined;
+        const isObs = obsMap[n.id] !== undefined;
+        const stroke = isDo ? "var(--do-ink)" : (isObs ? "var(--accent)" : "var(--border-strong)");
+        const sw = (isDo || isObs) ? 2 : 1.2;
+        const tag = isDo ? `do=${doMap[n.id]}` : (isObs ? `E=${obsMap[n.id]}` : `${s0}: ${p0}%`);
+        nodesHtml += `
+          <g transform="translate(${n.x - 82}, ${n.y - 26})">
+            <rect width="164" height="52" rx="10" fill="var(--surface)" stroke="${stroke}" stroke-width="${sw}" />
+            <text x="12" y="21" fill="var(--text)" font-size="12.5" font-weight="600">${n.label}</text>
+            <text x="12" y="39" fill="${isDo ? "var(--do-ink)" : "var(--accent)"}" font-size="11.5" font-family="var(--font-mono)">${tag}</text>
+          </g>
+        `;
+      });
+
+      svg.innerHTML = defs + edgesHtml + nodesHtml;
+    }
+
+    function renderNodeCards(net, posteriors) {
+      const grid = document.getElementById("nodes-grid");
+      grid.innerHTML = net.nodes.map(n => {
+        const isDo = doMap[n.id] !== undefined;
+        const isObs = obsMap[n.id] !== undefined;
+        const cls = isDo ? "is-do" : (isObs ? "is-obs" : "");
+        const badge = isDo
+          ? `<span class="badge-mode badge-do">do(${doMap[n.id]})</span>`
+          : (isObs ? `<span class="badge-mode badge-obs">E=${obsMap[n.id]}</span>` : "");
+
+        const rows = n.states.map(st => {
+          const p = (posteriors[n.id][st] ?? 0) * 100;
+          const actObs = obsMap[n.id] === st ? "active-obs" : "";
+          const actDo = doMap[n.id] === st ? "active-do" : "";
+          return `
+            <div class="state-row">
+              <div class="state-top">
+                <span>${st}</span>
+                <span class="state-val">${p.toFixed(1)}%</span>
+              </div>
+              <div class="bar-track"><div class="bar-fill" style="width:${p.toFixed(1)}%"></div></div>
+              <div class="state-btns">
+                <button type="button" class="mini-btn ${actObs}" data-act="obs" data-node="${n.id}" data-state="${st}">观测 E</button>
+                <button type="button" class="mini-btn ${actDo}" data-act="do" data-node="${n.id}" data-state="${st}">干预 do()</button>
+              </div>
+            </div>
+          `;
+        }).join("");
+
+        return `
+          <div class="node-card ${cls}">
+            <div class="node-head">
+              <div>
+                <div class="node-title">${n.label}</div>
+                <div class="node-id">${n.id}</div>
+              </div>
+              ${badge}
+            </div>
+            ${rows}
+          </div>
+        `;
+      }).join("");
+
+      grid.querySelectorAll("[data-act]").forEach(btn => {
+        btn.onclick = () => {
+          const nid = btn.dataset.node;
+          const st = btn.dataset.state;
+          const act = btn.dataset.act;
+          if (act === "obs") {
+            delete doMap[nid];
+            if (obsMap[nid] === st) delete obsMap[nid];
+            else obsMap[nid] = st;
+          } else {
+            delete obsMap[nid];
+            if (doMap[nid] === st) delete doMap[nid];
+            else doMap[nid] = st;
+          }
+          renderAll();
+        };
+      });
+    }
+
+    function renderACE(net) {
+      const xId = document.getElementById("cmp-treat").value;
+      const yId = document.getElementById("cmp-outcome").value;
+      const xNode = net.nodes.find(n => n.id === xId);
+      const yNode = net.nodes.find(n => n.id === yId);
+      const box = document.getElementById("ace-box");
+      if (!xNode || !yNode || xId === yId) {
+        box.textContent = "请选择两个不同的处理变量 X 与结果变量 Y";
+        return;
+      }
+      const x1 = xNode.states[0], x0 = xNode.states[1];
+      const y1 = yNode.states[0];
+      const pObs1 = variableElimination(net, yId, { [xId]: x1 }, {}).posterior[y1];
+      const pObs0 = variableElimination(net, yId, { [xId]: x0 }, {}).posterior[y1];
+      const pDo1 = variableElimination(net, yId, {}, { [xId]: x1 }).posterior[y1];
+      const pDo0 = variableElimination(net, yId, {}, { [xId]: x0 }).posterior[y1];
+      const obsDiff = ((pObs1 - pObs0) * 100).toFixed(2);
+      const aceDiff = ((pDo1 - pDo0) * 100).toFixed(2);
+
+      box.innerHTML = `
+        <div class="ace-line"><span>目标阳性状态</span><span class="mono">${yId}=${y1}</span></div>
+        <div class="ace-line"><span>观测 P(Y | ${x1}) − P(Y | ${x0})</span><span class="mono">${obsDiff > 0 ? "+" : ""}${obsDiff}%</span></div>
+        <div class="ace-line" style="font-weight:600;color:var(--do-ink)">
+          <span>因果 ACE: P(Y | do(${x1})) − P(Y | do(${x0}))</span>
+          <span class="mono">${aceDiff > 0 ? "+" : ""}${aceDiff}%</span>
+        </div>
+        <div style="margin-top:6px;color:var(--text-muted);font-size:11.5px">
+          ${Math.sign(pObs1 - pObs0) !== Math.sign(pDo1 - pDo0) && Math.abs(pObs1 - pObs0) > 1e-4
+            ? "检测到混杂反转（辛普森悖论）：被动观测与真实因果效应符号相反"
+            : "对比被动观测差值与切断上游混杂边后的平均因果效应 (ACE)"}
+        </div>
+      `;
+    }
+
+    function renderDSep(net) {
+      const x = document.getElementById("dsep-x").value;
+      const y = document.getElementById("dsep-y").value;
+      const given = Object.keys(obsMap).filter(k => k !== x && k !== y);
+      const res = checkDSep(net, x, y, given);
+      const box = document.getElementById("dsep-box");
+      box.innerHTML = `
+        <div class="ace-line"><span>当前给定观测集 E</span><span class="mono">{${given.join(", ") || "∅"}}</span></div>
+        <div class="ace-line">
+          <span>独立性结论</span>
+          <span class="mono" style="color:${res.independent ? "var(--ok-ink)" : "var(--do-ink)"};font-weight:600">
+            ${res.independent ? "D-分离 (条件独立)" : "D-连通 (存在信息流)"}
+          </span>
+        </div>
+        ${res.trail ? `<div style="margin-top:6px;font-size:11px" class="mono">活跃路径: ${res.trail}</div>` : ""}
+      `;
+    }
+
+    ["cmp-treat", "cmp-outcome"].forEach(id => {
+      document.getElementById(id).onchange = () => renderACE(NETWORKS[currentNetId]);
+    });
+    ["dsep-x", "dsep-y"].forEach(id => {
+      document.getElementById(id).onchange = () => renderDSep(NETWORKS[currentNetId]);
+    });
+
+    document.getElementById("btn-reset").onclick = () => {
+      obsMap = {};
+      doMap = {};
+      renderAll();
+    };
+
+    // Theme & Shortcuts & SOLCAT Easter Egg
+    function setTheme(dark) {
+      document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
+      document.getElementById("theme-text").textContent = dark ? "浅色" : "深色";
+      localStorage.setItem("solcat-bayes-theme", dark ? "dark" : "light");
+    }
+    const saved = localStorage.getItem("solcat-bayes-theme");
+    setTheme(saved ? saved === "dark" : window.matchMedia("(prefers-color-scheme: dark)").matches);
+    document.getElementById("btn-theme").onclick = () => {
+      setTheme(document.documentElement.getAttribute("data-theme") !== "dark");
+    };
+
+    let keyBuf = "";
+    const konami = ["ArrowUp","ArrowUp","ArrowDown","ArrowDown","ArrowLeft","ArrowRight","ArrowLeft","ArrowRight","b","a"];
+    let kIdx = 0;
+    const eggModal = document.getElementById("egg-modal");
+    document.getElementById("egg-close").onclick = () => { eggModal.hidden = true; };
+
+    window.addEventListener("keydown", e => {
+      if (e.target.tagName === "SELECT" || e.target.tagName === "INPUT") return;
+      if (e.key === "Escape") { eggModal.hidden = true; return; }
+      if (e.key.toLowerCase() === "t") {
+        setTheme(document.documentElement.getAttribute("data-theme") !== "dark");
+      }
+      keyBuf = (keyBuf + e.key.toLowerCase()).slice(-6);
+      if (keyBuf === "solcat") { eggModal.hidden = false; keyBuf = ""; }
+      if (e.key === konami[kIdx] || e.key.toLowerCase() === konami[kIdx]) {
+        kIdx++;
+        if (kIdx === konami.length) { eggModal.hidden = false; kIdx = 0; }
+      } else { kIdx = 0; }
+    });
+
+    console.log("%cSOLCAT Bayes Net v1.0 :: Type 'solcat' to unlock causal signature", "color:#0f766e;font-family:monospace");
+    selectNetwork("microservice_cascade");
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("./sw.js").catch(() => {});
+    }
+  </script>
+</body>
+</html>
